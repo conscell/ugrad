@@ -1,5 +1,3 @@
-#include <stdio.h>
-#include <stdlib.h>
 #include "cuda.h"
 #include "dispatch.h"
 #include <curand_kernel.h>
@@ -71,7 +69,11 @@ Storage *clone_cuda_storage(Storage *s){
 }
 
 __host__ TensorParams *copy_tensor_params(Tensor *t){
-    TensorParams *tp = (TensorParams *) malloc(sizeof(TensorParams));
+    size_t shape_offset = sizeof(TensorParams);
+    size_t strides_offset = shape_offset + t->ndim * sizeof(int);
+    size_t total_size = strides_offset + t->ndim * sizeof(int);
+
+    TensorParams *tp = (TensorParams *) malloc(total_size);
     if (tp == NULL) {
         perror("malloc");
         exit(1);
@@ -81,16 +83,19 @@ __host__ TensorParams *copy_tensor_params(Tensor *t){
     tp->ndim = t->ndim;
     tp->numel = t->numel;
 
-    cudaMalloc((void **)&tp->shape, tp->ndim * sizeof(int));
-    cudaMemcpy(tp->shape, t->shape, tp->ndim * sizeof(int), cudaMemcpyHostToDevice);
+    auto *tp_base = (unsigned char *) tp;
 
-    cudaMalloc((void **)&tp->strides, tp->ndim * sizeof(int));
-    cudaMemcpy(tp->strides, t->strides, tp->ndim * sizeof(int), cudaMemcpyHostToDevice);
+    memcpy(tp_base + shape_offset, t->shape, t->ndim * sizeof(int));
+    memcpy(tp_base + strides_offset, t->strides, t->ndim * sizeof(int));
 
     TensorParams *tpcuda;
+    cudaMalloc((void **)&tpcuda, total_size);
 
-    cudaMalloc((void **)&tpcuda, sizeof(TensorParams));
-    cudaMemcpy(tpcuda, tp, sizeof(TensorParams), cudaMemcpyHostToDevice);
+    auto *tpcuda_base = (unsigned char *) tpcuda;
+    tp->shape = (int *)(tpcuda_base + shape_offset);
+    tp->strides = (int *)(tpcuda_base + strides_offset);
+
+    cudaMemcpy(tpcuda, tp, total_size, cudaMemcpyHostToDevice);
     free(tp);
     checkCudaError();
 

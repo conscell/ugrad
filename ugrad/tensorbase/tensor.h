@@ -3,7 +3,6 @@
 
 #define DOUBLE_DTYPE 0
 #define LONG_DTYPE 1
-#define DTYPES(dtype1, dtype2) (dtype1 | (dtype2 << 2))
 
 #define CPU_DEVICE -1
 

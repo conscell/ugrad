@@ -1,34 +1,39 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <variant>
+#include <type_traits>
 #include "tensor.h"
 
+using ptrvariant = std::variant<double *, long *>;
 
-constexpr int type_code(double) { return DOUBLE_DTYPE; }
-constexpr int type_code(long) { return LONG_DTYPE; }
-
-
-Tensor *dispatch(Tensor *t, auto op, auto func, auto...args) {
-    switch (t->dtype) {
+inline ptrvariant fromvoidptr(void *ptr, int type){
+    switch (type){
         case DOUBLE_DTYPE:
-            return op((double *) t->storage->data, t, func, args...);
+            return (double *) ptr;
         case LONG_DTYPE:
-            return op((long *) t->storage->data, t, func, args...);
+            return (long *) ptr;
         default:
-            return NULL;
+            perror("Incorrect type");
+            exit(1);  
     }
 }
 
-Tensor *dispatch(Tensor *t, Tensor *t2, auto op, auto func, auto...args) {
-    switch(DTYPES(t->dtype, t2->dtype)) {
-        case DTYPES(DOUBLE_DTYPE, DOUBLE_DTYPE):
-            return op((double *) t->storage->data, (double *) t2->storage->data, t, t2, func, args...);
-        case DTYPES(DOUBLE_DTYPE, LONG_DTYPE):
-            return op((double *) t->storage->data, (long *) t2->storage->data, t, t2, func, args...);
-        case DTYPES(LONG_DTYPE, DOUBLE_DTYPE):
-            return op((long *) t->storage->data, (double *) t2->storage->data, t, t2, func, args...);
-        case DTYPES(LONG_DTYPE, LONG_DTYPE):
-            return op((long *) t->storage->data, (long *) t2->storage->data, t, t2, func, args...);
-        default:
-            return NULL;
-    }
+constexpr int type_code(auto value) { return ptrvariant{&value}.index();}
+
+Tensor *dispatch(Tensor *t, auto op, auto func, auto...args){
+    ptrvariant ptr = fromvoidptr(t->storage->data, t->dtype);
+    return std::visit([&](auto *tptr) -> Tensor *{
+        return op(tptr, t, func, args...);
+    }, ptr);
+}
+
+Tensor *dispatch(Tensor *t, Tensor *t2, auto op, auto func, auto...args){
+    ptrvariant ptr = fromvoidptr(t->storage->data, t->dtype);
+    ptrvariant ptr2 = fromvoidptr(t2->storage->data, t2->dtype);
+    return std::visit([&](auto *tptr, auto *tptr2) -> Tensor *{
+        return op(tptr, tptr2, t, t2, func, args...);
+    }, ptr, ptr2);
 }
 
 Tensor *dispatch_unary_reduce_op(auto *tptr, Tensor *t, auto func, int axis){
