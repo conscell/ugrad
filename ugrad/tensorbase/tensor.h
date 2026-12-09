@@ -33,6 +33,7 @@ extern "C" Tensor *create_tensor(Storage *storage, int *shape, int ndim, int dty
 extern "C" void delete_tensor(Tensor *t);
 extern "C" void update_tensor(Tensor *t, int *shape, int *strides, int ndim);
 extern "C" Tensor *clone_tensor(Tensor *t);
+extern "C" Tensor *copy_tensor(Tensor *t);
 extern "C" Tensor *to(Tensor *t, int device);
 extern "C" void *get_item(Tensor *t, int idx);
 extern "C" bool is_contiguous(Tensor *t);

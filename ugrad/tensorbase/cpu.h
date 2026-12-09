@@ -2,9 +2,21 @@
 #define CPU_H
 #include "tensor.h"
 
+inline int storage_idx(Tensor* t, int logical_idx){
+    int idx = t->offset;
+    int q, r;
+
+    for (int i = t->ndim - 1; i >= 0; i--){
+        q = logical_idx / t->shape[i];
+        r = logical_idx % t->shape[i];
+        logical_idx = q;
+        idx += r * t->strides[i];
+    }
+    return idx;
+}
+
 Storage *create_cpu_storage(int nbytes);
 Storage *clone_cpu_storage(Storage *s);
-int storage_idx(Tensor *t, int idx);
 void *get_item_cpu(Tensor *t, int idx);
 Tensor *sum_cpu(Tensor *t, int axis);
 Tensor *max_cpu(Tensor *t, int axis);

@@ -46,9 +46,10 @@ _C.update_tensor.argtypes = [ctypes.POINTER(CTensor), ctypes.POINTER(ctypes.c_in
 _C.update_tensor.restype = None
 _C.clone_tensor.argtypes = [ctypes.POINTER(CTensor)]
 _C.clone_tensor.restype = ctypes.POINTER(CTensor)
+_C.copy_tensor.argtypes = [ctypes.POINTER(CTensor)]
+_C.copy_tensor.restype = ctypes.POINTER(CTensor)
 _C.to.argtypes = [ctypes.POINTER(CTensor), ctypes.c_int]
 _C.to.restype = ctypes.POINTER(CTensor)
-_C.update_tensor.restype = None
 _C.get_item.argtypes = [ctypes.POINTER(CTensor), ctypes.c_int]
 _C.get_item.restype = ctypes.c_void_p
 _C.is_contiguous.argtypes = [ctypes.POINTER(CTensor)]
@@ -144,12 +145,7 @@ class TensorBase:
             self.ndim = data.ndim
 
             # Create a new tensor reusing the existing tensor's storage
-            self.data = _C.create_tensor(
-                data.data.contents.storage,                 # storage
-                (ctypes.c_int * self.ndim)(*self.shape),    # shape
-                ctypes.c_int(self.ndim),                    # ndim
-                ctypes.c_int(dtypes[self.dtype][0]),        # dtype code
-            )
+            self.data = _C.copy_tensor(data.data)
 
         elif isinstance(data, ctypes.POINTER(CTensor)):
             # Initialize from a CTensor ptr

@@ -156,6 +156,42 @@ Tensor *clone_tensor(Tensor *t){
 }
 
 extern "C"
+Tensor *copy_tensor(Tensor *t){
+    Tensor *res = (Tensor *) malloc(sizeof(Tensor));
+    if (res == NULL) {
+        perror("malloc");
+        exit(1);
+    }
+
+    res->offset = t->offset;
+    res->ndim = t->ndim;
+    res->dtype = t->dtype;
+    res->numel = t->numel;
+    res->device = t->device;
+
+    res->shape = (int *) malloc(res->ndim * sizeof(int));
+    if (res->shape == NULL && res->ndim) {
+        perror("malloc");
+        exit(1);
+    }
+
+    memcpy(res->shape, t->shape, res->ndim * sizeof(int));
+
+    res->strides = (int *) malloc(res->ndim * sizeof(int));
+    if (res->strides == NULL && res->ndim) {
+        perror("malloc");
+        exit(1);
+    }
+
+    memcpy(res->strides, t->strides, res->ndim * sizeof(int));
+
+    res->storage = t->storage;
+    res->storage->nshares += 1;
+
+    return res;
+}
+
+extern "C"
 Tensor *to(Tensor *t, int device){
     #ifdef CUDA_H
     return (device == CPU_DEVICE) ? to_cpu(t) : to_cuda(t, device);
@@ -200,7 +236,7 @@ Tensor *sum_along_axis(Tensor *t, int axis){
 
 extern "C"
 Tensor *sum(Tensor *t, int *axis, int axis_size){
-    Tensor *res = create_tensor(t->storage, t->shape,  t->ndim, t->dtype);
+    Tensor *res = copy_tensor(t);
     Tensor *prev_res;
 
     for(int i = 0; i < axis_size; i++){
@@ -225,7 +261,7 @@ Tensor *max_along_axis(Tensor *t, int axis){
 
 extern "C"
 Tensor *max_t(Tensor *t, int *axis, int axis_size){
-    Tensor *res = create_tensor(t->storage, t->shape,  t->ndim, t->dtype);
+    Tensor *res = copy_tensor(t);;
     Tensor *prev_res;
 
     for(int i = 0; i < axis_size; i++){
