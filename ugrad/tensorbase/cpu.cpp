@@ -151,7 +151,7 @@ Tensor *max_cpu(Tensor *t, int axis) {
 }
 
 
-void argmax_kernel_cpu(double *tptr, long *resptr, double *max_tptr, int axis, Tensor *t, Tensor *res, int i){
+void argmax_kernel_cpu(double *tptr, long *resptr, int axis, Tensor *t, Tensor *res, int i){
     int idx = i;
     int t_idx = t->offset;
     int q, r;
@@ -178,10 +178,9 @@ void argmax_kernel_cpu(double *tptr, long *resptr, double *max_tptr, int axis, T
     }
 
     resptr[i] = argmax;
-    max_tptr[i] = maximum;
 }
 
-void argmax_kernel_cpu(long *tptr, long *resptr, long *max_tptr, int axis, Tensor *t, Tensor *res, int i){
+void argmax_kernel_cpu(long *tptr, long *resptr, int axis, Tensor *t, Tensor *res, int i){
     int idx = i;
     int t_idx = t->offset;
     int q, r;
@@ -208,18 +207,17 @@ void argmax_kernel_cpu(long *tptr, long *resptr, long *max_tptr, int axis, Tenso
     }
 
     resptr[i] = argmax;
-    max_tptr[i] = maximum;
 }
 
-void launch_argmax_kernel_cpu(auto *tptr, long *resptr, auto *max_tptr, int axis, Tensor *t, Tensor *res){
+void launch_argmax_kernel_cpu(auto *tptr, long *resptr, int axis, Tensor *t, Tensor *res){
     #pragma omp parallel for
     for (int i=0; i < res->numel; i++)
-        argmax_kernel_cpu(tptr, resptr, max_tptr, axis, t, res, i);
+        argmax_kernel_cpu(tptr, resptr, axis, t, res, i);
 }
 
 Tensor *argmax_cpu(Tensor *t, int axis){
     return dispatch(t,
-        [](auto... args){return dispatch_argmax(args...);},
+        [](auto... args){return dispatch_unary_reduce_op_l(args...);},
         [](auto... args){launch_argmax_kernel_cpu(args...);},
         axis
     );

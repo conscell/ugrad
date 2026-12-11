@@ -47,7 +47,7 @@ Tensor *dispatch_unary_reduce_op(auto *tptr, Tensor *t, auto func, int axis){
     shape[axis] = 1;
 
     using restype = std::remove_pointer_t<decltype(tptr)>;
-    Tensor *res = create_tensor(create_storage(numel * sizeof(restype), t->device), shape, t->ndim, type_code(restype{}));
+    Tensor *res = create_tensor(create_storage(numel * sizeof(restype), t->device), shape, NULL, t->ndim, 0, type_code(restype{}));
     free(shape);
 
     auto resptr = (restype *) res->storage->data;
@@ -57,7 +57,7 @@ Tensor *dispatch_unary_reduce_op(auto *tptr, Tensor *t, auto func, int axis){
     return res;
 }
 
-Tensor *dispatch_argmax(auto *tptr, Tensor *t, auto func, int axis){
+Tensor *dispatch_unary_reduce_op_l(auto *tptr, Tensor *t, auto func, int axis){
     int numel = t->numel / t->shape[axis];
     int *shape = (int *) malloc(t->ndim * sizeof(int));
     if (shape == NULL && t->ndim) {
@@ -67,24 +67,19 @@ Tensor *dispatch_argmax(auto *tptr, Tensor *t, auto func, int axis){
     memcpy(shape, t->shape, t->ndim * sizeof(int));
     shape[axis] = 1;
 
-    using max_ttype = std::remove_pointer_t<decltype(tptr)>;
-    Tensor *res = create_tensor(create_storage(numel * sizeof(long), t->device), shape, t->ndim, type_code(long{}));
-    Tensor *max_t = create_tensor(create_storage(numel * sizeof(max_ttype), t->device), shape, t->ndim, type_code(max_ttype{}));
+    Tensor *res = create_tensor(create_storage(numel * sizeof(long), t->device), shape, NULL, t->ndim, 0, type_code(long{}));
     free(shape);
 
     auto *resptr = (long *) res->storage->data;
-    auto *max_tptr = (max_ttype *) max_t->storage->data;
 
-    func(tptr, resptr, max_tptr, axis, t, res);
-
-    delete_tensor(max_t);
+    func(tptr, resptr, axis, t, res);
 
     return res;
 }
 
 Tensor *dispatch_unary_op(auto *tptr, Tensor *t, auto func){
     using restype = std::remove_pointer_t<decltype(tptr)>;
-    Tensor *res = create_tensor(create_storage(t->numel * sizeof(restype), t->device), t->shape, t->ndim, type_code(restype{}));
+    Tensor *res = create_tensor(create_storage(t->numel * sizeof(restype), t->device), t->shape, NULL, t->ndim, 0, type_code(restype{}));
     auto *resptr = (restype *) res->storage->data;
 
     func(tptr, resptr, t, res->numel);
@@ -93,7 +88,7 @@ Tensor *dispatch_unary_op(auto *tptr, Tensor *t, auto func){
 }
 
 Tensor *dispatch_unary_op_d(auto *tptr, Tensor *t, auto func, auto... args){
-    Tensor *res = create_tensor(create_storage(t->numel * sizeof(double), t->device), t->shape, t->ndim, type_code(double{}));
+    Tensor *res = create_tensor(create_storage(t->numel * sizeof(double), t->device), t->shape, NULL, t->ndim, 0, type_code(double{}));
     auto *resptr = (double *) res->storage->data;
 
     func(tptr, resptr, t, res->numel, args...);
@@ -118,7 +113,7 @@ Tensor *dispatch_binary_reduce_op(auto *tptr, auto *t2ptr, Tensor *t, Tensor *t2
     shape[axis] = 1;
     
     using restype = std::common_type_t<std::remove_pointer_t<decltype(tptr)>, std::remove_pointer_t<decltype(t2ptr)>>;
-    Tensor *res = create_tensor(create_storage(numel * sizeof(restype), t->device), shape, t->ndim, type_code(restype{}));
+    Tensor *res = create_tensor(create_storage(numel * sizeof(restype), t->device), shape, NULL, t->ndim, 0, type_code(restype{}));
     free(shape);
     auto *resptr = (restype *) res->storage->data;
 
@@ -129,7 +124,7 @@ Tensor *dispatch_binary_reduce_op(auto *tptr, auto *t2ptr, Tensor *t, Tensor *t2
 
 Tensor *dispatch_binary_op(auto *tptr, auto *t2ptr, Tensor *t, Tensor *t2, auto func) {
     using restype = std::common_type_t<std::remove_pointer_t<decltype(tptr)>, std::remove_pointer_t<decltype(t2ptr)>>;
-    Tensor *res = create_tensor(create_storage(t->numel * sizeof(restype), t->device), t->shape, t->ndim, type_code(restype{}));
+    Tensor *res = create_tensor(create_storage(t->numel * sizeof(restype), t->device), t->shape, NULL, t->ndim, 0, type_code(restype{}));
     auto *resptr = (restype *) res->storage->data;
 
     func(tptr, t2ptr, resptr, t, t2, res->numel);
@@ -138,7 +133,7 @@ Tensor *dispatch_binary_op(auto *tptr, auto *t2ptr, Tensor *t, Tensor *t2, auto 
 }
 
 Tensor *dispatch_binary_op_l(auto *tptr, auto *t2ptr, Tensor *t, Tensor *t2, auto func) {
-    Tensor *res = create_tensor(create_storage(t->numel * sizeof(long), t->device), t->shape, t->ndim, type_code(long{}));
+    Tensor *res = create_tensor(create_storage(t->numel * sizeof(long), t->device), t->shape, NULL, t->ndim, 0, type_code(long{}));
     auto *resptr = (long *) res->storage->data;
 
     func(tptr, t2ptr, resptr, t, t2, res->numel);

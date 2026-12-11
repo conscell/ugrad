@@ -7,8 +7,8 @@
 typedef struct {
     int *shape;
     int *strides;
-    int offset;
     int ndim;
+    int offset;
     int numel;
 } TensorParams;
 

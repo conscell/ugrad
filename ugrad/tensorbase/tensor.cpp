@@ -38,18 +38,18 @@ Storage *cc_storage(int nbytes, void *data){
 }
 
 extern "C"
-Tensor *create_tensor(Storage *storage, int *shape, int ndim, int dtype){
+Tensor *create_tensor(Storage *storage, int *shape, int *strides, int ndim, int offset, int dtype){
     Tensor *t = (Tensor *) malloc(sizeof(Tensor));
     if (t == NULL) {
         perror("malloc");
         exit(1);
     }
 
-    t->offset = 0;
     t->ndim = ndim;
+    t->offset = offset;
     t->dtype = dtype;
-    t->numel = 1;
     t->device = storage->device;
+    t->numel = 1;
 
     t->shape = (int *) malloc(t->ndim * sizeof(int));
     if (t->shape == NULL && t->ndim) {
@@ -63,12 +63,19 @@ Tensor *create_tensor(Storage *storage, int *shape, int ndim, int dtype){
         exit(1);
     }
 
-    int stride = 1;    
-    for (int i = t->ndim - 1; i >= 0; i--) {
-        t->shape[i] = shape[i];
-        t->numel *= shape[i];
-        t->strides[i] = stride;
-        stride *= shape[i];
+    if(strides != NULL) {
+        for (int i = t->ndim - 1; i >= 0; i--) {
+            t->shape[i] = shape[i];
+            t->strides[i] = strides[i];
+            t->numel *= shape[i];
+        }
+    }
+    else {
+        for (int i = t->ndim - 1; i >= 0; i--) {
+            t->shape[i] = shape[i];
+            t->strides[i] = t->numel;
+            t->numel *= shape[i];
+        }
     }
 
     t->storage = storage;
@@ -455,7 +462,7 @@ Tensor *arange(int start, int stop, int step, int device){
     int shape[] = {numel};
 
     Storage *storage = create_storage(sizeof(long) * numel, device);
-    Tensor *t = create_tensor(storage, shape, 1, LONG_DTYPE);
+    Tensor *t = create_tensor(storage, shape, NULL, 1, 0, LONG_DTYPE);
 
     if(device == CPU_DEVICE)
         return arange_cpu(t, start, stop, step);

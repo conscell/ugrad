@@ -13,7 +13,7 @@ void inline checkCudaError() {
 
 Tensor *to_cuda(Tensor *t, int device) {
     Storage *storage = create_storage(t->storage->nbytes, device);
-    Tensor *res = create_tensor(storage, t->shape, t->ndim, t->dtype);
+    Tensor *res = create_tensor(storage, t->shape, t->strides, t->ndim, t->offset, t->dtype);
 
     cudaMemcpy(res->storage->data, t->storage->data, res->storage->nbytes, cudaMemcpyHostToDevice);
     checkCudaError();
@@ -23,7 +23,7 @@ Tensor *to_cuda(Tensor *t, int device) {
 
 Tensor *to_cpu(Tensor *t) {
     Storage *storage = create_storage(t->storage->nbytes, CPU_DEVICE);
-    Tensor *res = create_tensor(storage, t->shape, t->ndim, t->dtype);
+    Tensor *res = create_tensor(storage, t->shape, t->strides, t->ndim, t->offset, t->dtype);
 
     cudaMemcpy(res->storage->data, t->storage->data, res->storage->nbytes, cudaMemcpyDeviceToHost);
     checkCudaError();
@@ -79,8 +79,8 @@ __host__ TensorParams *copy_tensor_params(Tensor *t){
         exit(1);
     }
 
-    tp->offset = t->offset;
     tp->ndim = t->ndim;
+    tp->offset = t->offset;
     tp->numel = t->numel;
 
     auto *tp_base = (unsigned char *) tp;
@@ -272,7 +272,7 @@ Tensor *max_cuda(Tensor *t, int axis){
 }
 
 
-__global__ void argmax_kernel_cuda(double *tptr, long *resptr, double *max_tptr, int axis, TensorParams *t, TensorParams *res){
+__global__ void argmax_kernel_cuda(double *tptr, long *resptr, int axis, TensorParams *t, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
         int idx = i;
@@ -301,11 +301,10 @@ __global__ void argmax_kernel_cuda(double *tptr, long *resptr, double *max_tptr,
         }
 
         resptr[i] = argmax;
-        max_tptr[i] = maximum;
     }
 }
 
-__global__ void argmax_kernel_cuda(long *tptr, long *resptr, long *max_tptr, int axis, TensorParams *t, TensorParams *res){
+__global__ void argmax_kernel_cuda(long *tptr, long *resptr, int axis, TensorParams *t, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
         int idx = i;
@@ -334,15 +333,14 @@ __global__ void argmax_kernel_cuda(long *tptr, long *resptr, long *max_tptr, int
         }
 
         resptr[i] = argmax;
-        max_tptr[i] = maximum;
     }
 }
 
-void launch_argmax_kernel_cuda(auto *tptr, long *resptr, auto *max_tptr, int axis, Tensor *t, Tensor *res){
+void launch_argmax_kernel_cuda(auto *tptr, long *resptr, int axis, Tensor *t, Tensor *res){
     TensorParams *tp = copy_tensor_params(t), *resp = copy_tensor_params(res);
     int number_of_blocks = (res->numel + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
 
-    argmax_kernel_cuda<<<number_of_blocks, THREADS_PER_BLOCK>>>(tptr, resptr, max_tptr, axis, tp, resp);
+    argmax_kernel_cuda<<<number_of_blocks, THREADS_PER_BLOCK>>>(tptr, resptr, axis, tp, resp);
 
     cudaDeviceSynchronize();
     cudaFree(tp);
@@ -352,7 +350,7 @@ void launch_argmax_kernel_cuda(auto *tptr, long *resptr, auto *max_tptr, int axi
 
 Tensor *argmax_cuda(Tensor *t, int axis){
     return dispatch(t,
-        [](auto... args){return dispatch_argmax(args...);},
+        [](auto... args){return dispatch_unary_reduce_op_l(args...);},
         [](auto... args){launch_argmax_kernel_cuda(args...);},
         axis
     );

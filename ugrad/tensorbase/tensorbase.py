@@ -19,11 +19,11 @@ class CTensor(ctypes.Structure):
         ('storage', ctypes.POINTER(CStorage)),      # Pointer to storage
         ('shape', ctypes.POINTER(ctypes.c_int)),    # Pointer to shape array
         ('strides', ctypes.POINTER(ctypes.c_int)),  # Pointer to strides array
-        ('offset', ctypes.c_int),                   # Storage offset
         ('ndim', ctypes.c_int),                     # Number of dimensions
-        ('numel', ctypes.c_int),                    # Number of elements
+        ('offset', ctypes.c_int),                   # Storage offset
         ('dtype', ctypes.c_int),                    # Data type (double = 0, long = 1)
         ('device', ctypes.c_int),                   # Device type (CPU = -1 / GPU = 0, 1, ...)
+        ('numel', ctypes.c_int),                    # Number of elements
     ]
 
     def __repr__(self):
@@ -34,7 +34,7 @@ class CTensor(ctypes.Structure):
 
 module_dir = os.path.dirname(os.path.abspath(__file__))
 _C = ctypes.CDLL(os.path.join(module_dir, "libtensor.so"))
-_C.create_tensor.argtypes = [ctypes.POINTER(CStorage), ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.c_int]
+_C.create_tensor.argtypes = [ctypes.POINTER(CStorage), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.c_int, ctypes.c_int]
 _C.create_tensor.restype = ctypes.POINTER(CTensor)
 _C.create_storage.argtypes = [ctypes.c_int, ctypes.c_int]
 _C.create_storage.restype = ctypes.POINTER(CStorage)
@@ -171,7 +171,9 @@ class TensorBase:
                               data.ctypes.data_as(ctypes.c_void_p)                            # data
                              ),                              # storage
                 data.ctypes.shape_as(ctypes.c_int),          # shape
+                ctypes.POINTER(ctypes.c_int)(),              # strides
                 ctypes.c_int(self.ndim),                     # ndim
+                ctypes.c_int(0),                             # offset
                 ctypes.c_int(dtypes[self.dtype][0]),         # dtype code
             )
 
@@ -205,7 +207,9 @@ class TensorBase:
                               (dtypes[self.dtype][1] * len(data))(*data)                      # data
                              ),                              # storage
                 (ctypes.c_int * self.ndim)(*self.shape),     # shape
+                ctypes.POINTER(ctypes.c_int)(),              # strides
                 ctypes.c_int(self.ndim),                     # ndim
+                ctypes.c_int(0),                             # offset
                 ctypes.c_int(dtypes[self.dtype][0]),         # dtype code
             )
 
@@ -222,7 +226,9 @@ class TensorBase:
                               (dtypes[self.dtype][1] * 1)(data)                               # data
                              ),                              # storage
                 (ctypes.c_int * self.ndim)(*self.shape),     # shape
+                ctypes.POINTER(ctypes.c_int)(),              # strides
                 ctypes.c_int(self.ndim),                     # ndim
+                ctypes.c_int(0),                             # offset
                 ctypes.c_int(dtypes[self.dtype][0]),         # dtype code
             )
         else:
@@ -357,28 +363,17 @@ class TensorBase:
         # Extend the shape and strides with the remaining dimensions of the original tensor
         shape.extend(self.shape[len(indices):])
         strides.extend(self.strides[len(indices):])
+
+        result_ndim = len(shape)
         
-        # Create a new tensor with the sliced data
-        result = TensorBase(self)
-        result.ndim = len(shape)
-        result.shape = tuple(shape)
-        result.strides = tuple(strides)
-
-        # Update the tensor's data with the new shape, strides, and number of dimensions
-        _C.update_tensor(
-            result.data,
-            (ctypes.c_int * result.ndim)(*result.shape),
-            (ctypes.c_int * result.ndim)(*result.strides),
-            result.ndim
-        )
-
-        # Set the offset in the CTensor data structure
-        result.data.contents.offset = offset
-         
-         # Update the number of elements in the tensor
-        result.numel = result.data.contents.numel
-
-        return result
+        return TensorBase(_C.create_tensor(
+            self.data.contents.storage,                    # storage
+            (ctypes.c_int * result_ndim)(*shape),          # shape
+            (ctypes.c_int * result_ndim)(*strides),        # strides
+            ctypes.c_int(result_ndim),                     # ndim
+            ctypes.c_int(offset),                          # offset
+            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ))
     
     def __setitem__(self, indices, other):
         """
@@ -399,7 +394,7 @@ class TensorBase:
         result = self[indices]
         # Broadcast if shapes are different
         if result.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(result.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(result.shape, other.shape)
             if result.shape != broadcast_shape:
                 raise RuntimeError(f"Incorrect shape: {other.shape}")
             other = other.broadcast_to(broadcast_shape)
@@ -500,21 +495,15 @@ class TensorBase:
         for dim in shape:
             if dim <= 0:
                 raise RuntimeError(f"Incorrect shape: {shape}")
-
-        result = TensorBase(self)
-        result.shape = shape
-        result.strides = strides
-        result.ndim = result_ndim
-
-        # Update the tensor metadata in the C backend
-        _C.update_tensor(
-            result.data,
-            (ctypes.c_int * result.ndim)(*result.shape),
-            (ctypes.c_int * result.ndim)(*result.strides),
-            result.ndim
-        )
-        result.numel = result.data.contents.numel
-        return result
+        
+        return TensorBase(_C.create_tensor(
+            self.data.contents.storage,                    # storage
+            (ctypes.c_int * result_ndim)(*shape),          # shape
+            (ctypes.c_int * result_ndim)(*strides),        # strides
+            ctypes.c_int(result_ndim),                     # ndim
+            ctypes.c_int(self.data.contents.offset),       # offset
+            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ))
 
     def broadcast_to(self, shape):
         """
@@ -544,23 +533,16 @@ class TensorBase:
             else:
                 raise RuntimeError(f"Incorrect shape for broadcast: {shape}")
     
-        # Create a new tensor with the broadcasted shape and updated strides
-        result = TensorBase(self)
-        result.ndim = len(shape)
-        result.strides = tuple(strides)
-        result.shape = tuple(shape)
+        result_ndim = len(shape)
         
-        # Update the tensor metadata in the C backend
-        _C.update_tensor(
-            result.data,
-            (ctypes.c_int * result.ndim)(*result.shape),
-            (ctypes.c_int * result.ndim)(*result.strides),
-            result.ndim
-        )
-
-        # Update the number of elements (numel) based on the broadcasted shape
-        result.numel = result.data.contents.numel
-        return result
+        return TensorBase(_C.create_tensor(
+            self.data.contents.storage,                    # storage
+            (ctypes.c_int * result_ndim)(*shape),          # shape
+            (ctypes.c_int * result_ndim)(*strides),        # strides
+            ctypes.c_int(result_ndim),                     # ndim
+            ctypes.c_int(self.data.contents.offset),       # offset
+            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ))
 
     def broadcast_to_torch(self, shape):
         """Expands the tensor to the given shape using PyTorch-like broadcasting semantics."""
@@ -584,23 +566,19 @@ class TensorBase:
                 else:
                     strides = [strides_padded[i]] + strides
             
-        result = TensorBase(self)
-        result.ndim = len(shape)
-        result.strides = tuple(strides)
-        result.shape = tuple(shape)
-        
-        _C.update_tensor(
-            result.data,
-            (ctypes.c_int * result.ndim)(*result.shape),
-            (ctypes.c_int * result.ndim)(*result.strides),
-            result.ndim
-        )
+        result_ndim = len(shape)
 
-        result.numel = result.data.contents.numel
-        return result
+        return TensorBase(_C.create_tensor(
+            self.data.contents.storage,                    # storage
+            (ctypes.c_int * result_ndim)(*shape),          # shape
+            (ctypes.c_int * result_ndim)(*strides),        # strides
+            ctypes.c_int(result_ndim),                     # ndim
+            ctypes.c_int(self.data.contents.offset),       # offset
+            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ))
     
     @staticmethod
-    def broadcast_shape(shape_left, shape_right):
+    def broadcast_shapes(shape_left, shape_right):
         """
         Computes the broadcasted shape from two input shapes, following the broadcasting rules.
 
@@ -671,15 +649,16 @@ class TensorBase:
         dtype = dtype if dtype is not None else "double"
         ndim = len(shape)
        
-        data = _C.create_tensor(
+        return TensorBase(_C.create_tensor(
             _C.create_storage(ctypes.c_int(ctypes.sizeof(dtypes[dtype][1]) * numel), # nbytes
                               ctypes.c_int(-1 if device =="cpu" else 0)              # device type
                              ),                    # storage
             (ctypes.c_int * ndim)(*shape),         # shape
+            ctypes.POINTER(ctypes.c_int)(),        # strides
             ctypes.c_int(ndim),                    # ndim
+            ctypes.c_int(0),                       # offset
             ctypes.c_int(dtypes[dtype][0]),        # dtype code
-        )
-        return TensorBase(data)
+            ))
 
     @staticmethod
     def zeros(shape, dtype=None, device="cpu"):
@@ -811,20 +790,15 @@ class TensorBase:
         result_strides = list(self.strides)
         result_shape[axis1], result_shape[axis2] = result_shape[axis2], result_shape[axis1]
         result_strides[axis1], result_strides[axis2] = result_strides[axis2], result_strides[axis1]
-        
-        # Create a new tensor with the updated shape and strides
-        result = TensorBase(self)
-        result.shape = tuple(result_shape)
-        result.strides = tuple(result_strides)
 
-        # Update the tensor metadata in the C backend
-        _C.update_tensor(
-            result.data,
-            (ctypes.c_int * result.ndim)(*result.shape),
-            (ctypes.c_int * result.ndim)(*result.strides),
-            result.ndim
-        )
-        return result
+        return TensorBase(_C.create_tensor(
+            self.data.contents.storage,                    # storage
+            (ctypes.c_int * self.ndim)(*result_shape),     # shape
+            (ctypes.c_int * self.ndim)(*result_strides),   # strides
+            ctypes.c_int(self.ndim),                       # ndim
+            ctypes.c_int(self.data.contents.offset),       # offset
+            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ))
     
     @property
     def T(self):
@@ -924,7 +898,7 @@ class TensorBase:
             other = TensorBase(other, dtype="long", device=self.device)
         # Broadcast if shapes are different
         if self.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(self.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
             if self.shape != broadcast_shape:
                 self = self.broadcast_to(broadcast_shape)
             if other.shape != broadcast_shape:
@@ -949,7 +923,7 @@ class TensorBase:
             other = TensorBase(other, dtype="long", device=self.device)
          # Broadcast if shapes are different
         if self.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(self.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
             if self.shape != broadcast_shape:
                 self = self.broadcast_to(broadcast_shape)
             if other.shape != broadcast_shape:
@@ -974,7 +948,7 @@ class TensorBase:
             other = TensorBase(other, dtype="long", device=self.device)
          # Broadcast if shapes are different
         if self.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(self.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
             if self.shape != broadcast_shape:
                 self = self.broadcast_to(broadcast_shape)
             if other.shape != broadcast_shape:
@@ -999,7 +973,7 @@ class TensorBase:
             other = TensorBase(other, dtype="long", device=self.device)
          # Broadcast if shapes are different
         if self.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(self.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
             if self.shape != broadcast_shape:
                 self = self.broadcast_to(broadcast_shape)
             if other.shape != broadcast_shape:
@@ -1024,7 +998,7 @@ class TensorBase:
             other = TensorBase(other, dtype="long", device=self.device)
          # Broadcast if shapes are different
         if self.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(self.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
             if self.shape != broadcast_shape:
                 self = self.broadcast_to(broadcast_shape)
             if other.shape != broadcast_shape:
@@ -1051,7 +1025,7 @@ class TensorBase:
 
         # Broadcast if shapes are different
         if self.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(self.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
             if self.shape != broadcast_shape:
                 self = self.broadcast_to(broadcast_shape)
             if other.shape != broadcast_shape:
@@ -1093,7 +1067,7 @@ class TensorBase:
             other = TensorBase(other, dtype="long", device=self.device)
          # Broadcast if shapes are different
         if idx.shape != other.shape:
-            broadcast_shape = TensorBase.broadcast_shape(idx.shape, other.shape)
+            broadcast_shape = TensorBase.broadcast_shapes(idx.shape, other.shape)
             if idx.shape != broadcast_shape:
                 raise RuntimeError(f"Incorrect shape: {other.shape}")
             other = other.broadcast_to(broadcast_shape)
