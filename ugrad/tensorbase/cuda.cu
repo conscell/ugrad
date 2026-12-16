@@ -146,15 +146,15 @@ void *get_item_cuda(Tensor *t, int idx){
 __global__ void sum_kernel_cuda(auto *tptr, auto *resptr, int axis, TensorParams *t, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
-        int idx = i;
-        int t_idx = t->offset;
+        int logical_idx = i;
+        int idx = t->offset;
         int q, r;
 
-        for(int k = 0; k < t->ndim; k++){
-            q = idx / res->strides[k];
-            r = idx % res->strides[k];
-            idx = r;
-            t_idx += q * t->strides[k];        
+        for (int k = t->ndim - 1; k >= 0; k--){
+            q = logical_idx / res->shape[k];
+            r = logical_idx % res->shape[k];
+            logical_idx = q;
+            idx += r * t->strides[k];
         }
 
         using restype = std::remove_pointer_t<decltype(resptr)>;
@@ -164,8 +164,8 @@ __global__ void sum_kernel_cuda(auto *tptr, auto *resptr, int axis, TensorParams
         const int s = t->strides[axis];
 
         for (int j = 0; j < n; j++) {
-            acc += tptr[t_idx];
-            t_idx += s;
+            acc += tptr[idx];
+            idx += s;
         }
 
         resptr[i] = acc;
@@ -196,15 +196,15 @@ Tensor *sum_cuda(Tensor *t, int axis){
 __global__ void max_kernel_cuda(double *tptr, double *resptr, int axis, TensorParams *t, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
-        int idx = i;
-        int t_idx = t->offset;
+        int logical_idx = i;
+        int idx = t->offset;
         int q, r;
 
-        for(int k = 0; k < t->ndim; k++){
-            q = idx / res->strides[k];
-            r = idx % res->strides[k];
-            idx = r;
-            t_idx += q * t->strides[k];        
+        for (int k = t->ndim - 1; k >= 0; k--){
+            q = logical_idx / res->shape[k];
+            r = logical_idx % res->shape[k];
+            logical_idx = q;
+            idx += r * t->strides[k];
         }
 
         double maximum = -INFINITY;
@@ -213,9 +213,9 @@ __global__ void max_kernel_cuda(double *tptr, double *resptr, int axis, TensorPa
         const int s = t->strides[axis];
 
         for (int j = 0; j < n; j++) {
-            if(tptr[t_idx] > maximum)
-                maximum = tptr[t_idx];
-            t_idx += s;
+            if(tptr[idx] > maximum)
+                maximum = tptr[idx];
+            idx += s;
         }
 
         resptr[i] = maximum;
@@ -225,15 +225,15 @@ __global__ void max_kernel_cuda(double *tptr, double *resptr, int axis, TensorPa
 __global__ void max_kernel_cuda(long *tptr, long *resptr, int axis, TensorParams *t, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
-        int idx = i;
-        int t_idx = t->offset;
+        int logical_idx = i;
+        int idx = t->offset;
         int q, r;
 
-        for(int k = 0; k < t->ndim; k++){
-            q = idx / res->strides[k];
-            r = idx % res->strides[k];
-            idx = r;
-            t_idx += q * t->strides[k];        
+        for (int k = t->ndim - 1; k >= 0; k--){
+            q = logical_idx / res->shape[k];
+            r = logical_idx % res->shape[k];
+            logical_idx = q;
+            idx += r * t->strides[k];
         }
 
         long maximum = -__LONG_MAX__-1;
@@ -242,9 +242,9 @@ __global__ void max_kernel_cuda(long *tptr, long *resptr, int axis, TensorParams
         const int s = t->strides[axis];
 
         for (int j = 0; j < n; j++) {
-            if(tptr[t_idx] > maximum)
-                maximum = tptr[t_idx];
-            t_idx += s;
+            if(tptr[idx] > maximum)
+                maximum = tptr[idx];
+            idx += s;
         }
 
         resptr[i] = maximum;
@@ -275,15 +275,15 @@ Tensor *max_cuda(Tensor *t, int axis){
 __global__ void argmax_kernel_cuda(double *tptr, long *resptr, int axis, TensorParams *t, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
-        int idx = i;
-        int t_idx = t->offset;
+        int logical_idx = i;
+        int idx = t->offset;
         int q, r;
 
-        for(int k = 0; k < t->ndim; k++){
-            q = idx / res->strides[k];
-            r = idx % res->strides[k];
-            idx = r;
-            t_idx += q * t->strides[k];        
+        for (int k = t->ndim - 1; k >= 0; k--){
+            q = logical_idx / res->shape[k];
+            r = logical_idx % res->shape[k];
+            logical_idx = q;
+            idx += r * t->strides[k];
         }
 
         double maximum = -INFINITY;
@@ -293,11 +293,11 @@ __global__ void argmax_kernel_cuda(double *tptr, long *resptr, int axis, TensorP
         const int s = t->strides[axis];
 
         for (int j = 0; j < n; j++) {
-            if(tptr[t_idx] > maximum){
-                maximum = tptr[t_idx];
+            if(tptr[idx] > maximum){
+                maximum = tptr[idx];
                 argmax = j;
             }
-            t_idx += s;
+            idx += s;
         }
 
         resptr[i] = argmax;
@@ -307,15 +307,15 @@ __global__ void argmax_kernel_cuda(double *tptr, long *resptr, int axis, TensorP
 __global__ void argmax_kernel_cuda(long *tptr, long *resptr, int axis, TensorParams *t, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
-        int idx = i;
-        int t_idx = t->offset;
+        int logical_idx = i;
+        int idx = t->offset;
         int q, r;
 
-        for(int k = 0; k < t->ndim; k++){
-            q = idx / res->strides[k];
-            r = idx % res->strides[k];
-            idx = r;
-            t_idx += q * t->strides[k];        
+        for (int k = t->ndim - 1; k >= 0; k--){
+            q = logical_idx / res->shape[k];
+            r = logical_idx % res->shape[k];
+            logical_idx = q;
+            idx += r * t->strides[k];
         }
 
         long maximum = -__LONG_MAX__-1;;
@@ -325,11 +325,11 @@ __global__ void argmax_kernel_cuda(long *tptr, long *resptr, int axis, TensorPar
         const int s = t->strides[axis];
 
         for (int j = 0; j < n; j++) {
-            if(tptr[t_idx] > maximum){
-                maximum = tptr[t_idx];
+            if(tptr[idx] > maximum){
+                maximum = tptr[idx];
                 argmax = j;
             }
-            t_idx += s;
+            idx += s;
         }
 
         resptr[i] = argmax;
@@ -595,18 +595,17 @@ Tensor *maximum_cuda(Tensor *t, Tensor *t2) {
 __global__ void mul_reduce_kernel_cuda(auto *tptr, auto *t2ptr, auto *resptr, int axis, TensorParams *t, TensorParams *t2, TensorParams *res){
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < res->numel) {
-        int idx = i;
-        int t_idx = t->offset;
-        int t2_idx = t2->offset;
+        int logical_idx = i;
+        int idx = t->offset;
+        int idx2 = t2->offset;
         int q, r;
 
-        for(int k = 0; k < t->ndim; k++){
-            q = idx / res->strides[k];
-            r = idx % res->strides[k];
-            idx = r;
-            t_idx += q * t->strides[k];
-            t2_idx += q * t2->strides[k];
-            
+        for (int k = t->ndim - 1; k >= 0; k--){
+            q = logical_idx / res->shape[k];
+            r = logical_idx % res->shape[k];
+            logical_idx = q;
+            idx += r * t->strides[k];
+            idx2 += r * t2->strides[k];
         }
 
         using restype = std::remove_pointer_t<decltype(resptr)>;
@@ -617,9 +616,9 @@ __global__ void mul_reduce_kernel_cuda(auto *tptr, auto *t2ptr, auto *resptr, in
         const int s2 = t2->strides[axis];
 
         for (int j = 0; j < n; j++) {
-            acc += tptr[t_idx] * t2ptr[t2_idx];
-            t_idx += s;
-            t2_idx += s2;
+            acc += tptr[idx] * t2ptr[idx2];
+            idx += s;
+            idx2 += s2;
         }
 
         resptr[i] = acc;

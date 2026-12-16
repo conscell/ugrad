@@ -110,11 +110,6 @@ void update_tensor(Tensor *t, int *shape, int *strides, int ndim){
         perror("malloc");
         exit(1);
     }
-    t->numel = 1;
-    for (int i = t->ndim - 1; i >= 0; i--) {
-        t->shape[i] = shape[i];
-        t->numel *= shape[i];
-    }
 
     free(t->strides);
     t->strides = (int *) malloc(t->ndim * sizeof(int));
@@ -122,8 +117,13 @@ void update_tensor(Tensor *t, int *shape, int *strides, int ndim){
         perror("malloc");
         exit(1);
     }
-    for (int i = t->ndim - 1; i >= 0; i--)
+
+    t->numel = 1;
+    for (int i = t->ndim - 1; i >= 0; i--) {
+        t->shape[i] = shape[i];
         t->strides[i] = strides[i];
+        t->numel *= shape[i];
+    }     
 }
 
 extern "C"

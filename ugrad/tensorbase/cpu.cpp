@@ -44,15 +44,15 @@ void *get_item_cpu(Tensor *t, int idx){
 
 
 void sum_kernel_cpu(auto *tptr, auto *resptr, int axis, Tensor *t, Tensor *res, int i){
-    int idx = i;
-    int t_idx = t->offset;
+    int logical_idx = i;
+    int idx = t->offset;
     int q, r;
 
-    for(int k = 0; k < t->ndim; k++){
-        q = idx / res->strides[k];
-        r = idx % res->strides[k];
-        idx = r;
-        t_idx += q * t->strides[k];        
+    for (int k = t->ndim - 1; k >= 0; k--){
+        q = logical_idx / res->shape[k];
+        r = logical_idx % res->shape[k];
+        logical_idx = q;
+        idx += r * t->strides[k];
     }
 
     using restype = std::remove_pointer_t<decltype(resptr)>;
@@ -62,8 +62,8 @@ void sum_kernel_cpu(auto *tptr, auto *resptr, int axis, Tensor *t, Tensor *res, 
     const int s = t->strides[axis];
 
     for (int j = 0; j < n; j++) {
-        acc += tptr[t_idx];
-        t_idx += s;
+        acc += tptr[idx];
+        idx += s;
     }
 
     resptr[i] = acc;
@@ -85,15 +85,15 @@ Tensor *sum_cpu(Tensor *t, int axis) {
 
 
 void max_kernel_cpu(double *tptr, double *resptr, int axis, Tensor *t, Tensor *res, int i){
-    int idx = i;
-    int t_idx = t->offset;
+    int logical_idx = i;
+    int idx = t->offset;
     int q, r;
 
-    for(int k = 0; k < t->ndim; k++){
-        q = idx / res->strides[k];
-        r = idx % res->strides[k];
-        idx = r;
-        t_idx += q * t->strides[k];        
+    for (int k = t->ndim - 1; k >= 0; k--){
+        q = logical_idx / res->shape[k];
+        r = logical_idx % res->shape[k];
+        logical_idx = q;
+        idx += r * t->strides[k];
     }
 
     double maximum = -INFINITY;
@@ -102,24 +102,24 @@ void max_kernel_cpu(double *tptr, double *resptr, int axis, Tensor *t, Tensor *r
     const int s = t->strides[axis];
 
     for (int j = 0; j < n; j++) {
-        if(tptr[t_idx] > maximum)
-            maximum = tptr[t_idx];
-        t_idx += s;
+        if(tptr[idx] > maximum)
+            maximum = tptr[idx];
+        idx += s;
     }
 
     resptr[i] = maximum;
 }
 
 void max_kernel_cpu(long *tptr, long *resptr, int axis, Tensor *t, Tensor *res, int i){
-    int idx = i;
-    int t_idx = t->offset;
+    int logical_idx = i;
+    int idx = t->offset;
     int q, r;
 
-    for(int k = 0; k < t->ndim; k++){
-        q = idx / res->strides[k];
-        r = idx % res->strides[k];
-        idx = r;
-        t_idx += q * t->strides[k];        
+    for (int k = t->ndim - 1; k >= 0; k--){
+        q = logical_idx / res->shape[k];
+        r = logical_idx % res->shape[k];
+        logical_idx = q;
+        idx += r * t->strides[k];
     }
 
     long maximum = -__LONG_MAX__-1;
@@ -128,9 +128,9 @@ void max_kernel_cpu(long *tptr, long *resptr, int axis, Tensor *t, Tensor *res, 
     const int s = t->strides[axis];
 
     for (int j = 0; j < n; j++) {
-        if(tptr[t_idx] > maximum)
-            maximum = tptr[t_idx];
-        t_idx += s;
+        if(tptr[idx] > maximum)
+            maximum = tptr[idx];
+        idx += s;
     }
 
     resptr[i] = maximum;
@@ -152,15 +152,15 @@ Tensor *max_cpu(Tensor *t, int axis) {
 
 
 void argmax_kernel_cpu(double *tptr, long *resptr, int axis, Tensor *t, Tensor *res, int i){
-    int idx = i;
-    int t_idx = t->offset;
+    int logical_idx = i;
+    int idx = t->offset;
     int q, r;
 
-    for(int k = 0; k < t->ndim; k++){
-        q = idx / res->strides[k];
-        r = idx % res->strides[k];
-        idx = r;
-        t_idx += q * t->strides[k];        
+    for (int k = t->ndim - 1; k >= 0; k--){
+        q = logical_idx / res->shape[k];
+        r = logical_idx % res->shape[k];
+        logical_idx = q;
+        idx += r * t->strides[k];
     }
 
     double maximum = -INFINITY;
@@ -170,26 +170,26 @@ void argmax_kernel_cpu(double *tptr, long *resptr, int axis, Tensor *t, Tensor *
     const int s = t->strides[axis];
 
     for (int j = 0; j < n; j++) {
-        if(tptr[t_idx] > maximum){
-            maximum = tptr[t_idx];
+        if(tptr[idx] > maximum){
+            maximum = tptr[idx];
             argmax = j;
         }
-        t_idx += s;
+        idx += s;
     }
 
     resptr[i] = argmax;
 }
 
 void argmax_kernel_cpu(long *tptr, long *resptr, int axis, Tensor *t, Tensor *res, int i){
-    int idx = i;
-    int t_idx = t->offset;
+    int logical_idx = i;
+    int idx = t->offset;
     int q, r;
 
-    for(int k = 0; k < t->ndim; k++){
-        q = idx / res->strides[k];
-        r = idx % res->strides[k];
-        idx = r;
-        t_idx += q * t->strides[k];        
+    for (int k = t->ndim - 1; k >= 0; k--){
+        q = logical_idx / res->shape[k];
+        r = logical_idx % res->shape[k];
+        logical_idx = q;
+        idx += r * t->strides[k];
     }
 
     long maximum = -__LONG_MAX__-1;;
@@ -199,11 +199,11 @@ void argmax_kernel_cpu(long *tptr, long *resptr, int axis, Tensor *t, Tensor *re
     const int s = t->strides[axis];
 
     for (int j = 0; j < n; j++) {
-        if(tptr[t_idx] > maximum){
-            maximum = tptr[t_idx];
+        if(tptr[idx] > maximum){
+            maximum = tptr[idx];
             argmax = j;
         }
-        t_idx += s;
+        idx += s;
     }
 
     resptr[i] = argmax;
@@ -375,34 +375,33 @@ Tensor *maximum_cpu(Tensor *t, Tensor *t2) {
 
 
 void mul_reduce_kernel_cpu(auto *tptr, auto *t2ptr, auto *resptr, int axis, Tensor *t, Tensor *t2, Tensor *res, int i){
-        int idx = i;
-        int t_idx = t->offset;
-        int t2_idx = t2->offset;
-        int q, r;
+    int logical_idx = i;
+    int idx = t->offset;
+    int idx2 = t2->offset;
+    int q, r;
 
-        for(int k = 0; k < t->ndim; k++){
-            q = idx / res->strides[k];
-            r = idx % res->strides[k];
-            idx = r;
-            t_idx += q * t->strides[k];
-            t2_idx += q * t2->strides[k];
-            
-        }
+    for (int k = t->ndim - 1; k >= 0; k--){
+        q = logical_idx / res->shape[k];
+        r = logical_idx % res->shape[k];
+        logical_idx = q;
+        idx += r * t->strides[k];
+        idx2 += r * t2->strides[k];
+    }
 
-        using restype = std::remove_pointer_t<decltype(resptr)>;
-        restype acc = 0;
+    using restype = std::remove_pointer_t<decltype(resptr)>;
+    restype acc = 0;
 
-        const int n = t->shape[axis];
-        const int s = t->strides[axis];
-        const int s2 = t2->strides[axis];
+    const int n = t->shape[axis];
+    const int s = t->strides[axis];
+    const int s2 = t2->strides[axis];
 
-        for (int j = 0; j < n; j++) {
-            acc += tptr[t_idx] * t2ptr[t2_idx];
-            t_idx += s;
-            t2_idx += s2;
-        }
+    for (int j = 0; j < n; j++) {
+        acc += tptr[idx] * t2ptr[idx2];
+        idx += s;
+        idx2 += s2;
+    }
 
-        resptr[i] = acc;
+    resptr[i] = acc;
 }
 
 void launch_mul_reduce_kernel_cpu(auto *tptr, auto *t2ptr, auto *resptr, int axis, Tensor *t, Tensor *t2, Tensor *res) {
