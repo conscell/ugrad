@@ -174,7 +174,7 @@ class TensorBase:
                 ctypes.POINTER(ctypes.c_int)(),              # strides
                 ctypes.c_int(self.ndim),                     # ndim
                 ctypes.c_int(0),                             # offset
-                ctypes.c_int(dtypes[self.dtype][0]),         # dtype code
+                ctypes.c_int(dtypes[self.dtype][0])          # dtype code
             )
 
         elif isinstance(data, list):
@@ -210,12 +210,12 @@ class TensorBase:
                 ctypes.POINTER(ctypes.c_int)(),              # strides
                 ctypes.c_int(self.ndim),                     # ndim
                 ctypes.c_int(0),                             # offset
-                ctypes.c_int(dtypes[self.dtype][0]),         # dtype code
+                ctypes.c_int(dtypes[self.dtype][0])          # dtype code
             )
 
-        elif isinstance(data, int) or isinstance(data, float):
-            # Handle scalar values
-            self.dtype = dtype if dtype is not None else ("double" if isinstance(data, float) else "long")
+        elif isinstance(data, float):
+            # Handle float values
+            self.dtype = dtype if dtype is not None else "double"
             self.device = "cpu"
             self.shape = ()
             self.ndim = 0
@@ -229,8 +229,28 @@ class TensorBase:
                 ctypes.POINTER(ctypes.c_int)(),              # strides
                 ctypes.c_int(self.ndim),                     # ndim
                 ctypes.c_int(0),                             # offset
-                ctypes.c_int(dtypes[self.dtype][0]),         # dtype code
+                ctypes.c_int(dtypes[self.dtype][0])          # dtype code
             )
+
+        elif isinstance(data, int):
+            # Handle integer values
+            self.dtype = dtype if dtype is not None else "long"
+            self.device = "cpu"
+            self.shape = ()
+            self.ndim = 0
+
+            # Create tensor for a single scalar
+            self.data = _C.create_tensor(
+                _C.cc_storage(ctypes.c_int(ctypes.sizeof(dtypes[self.dtype][1])),             # nbytes
+                              (dtypes[self.dtype][1] * 1)(data)                               # data
+                             ),                              # storage
+                (ctypes.c_int * self.ndim)(*self.shape),     # shape
+                ctypes.POINTER(ctypes.c_int)(),              # strides
+                ctypes.c_int(self.ndim),                     # ndim
+                ctypes.c_int(0),                             # offset
+                ctypes.c_int(dtypes[self.dtype][0])          # dtype code
+            )
+
         else:
             raise TypeError(f"Invalid data type: {type(data)}") 
 
@@ -372,7 +392,7 @@ class TensorBase:
             (ctypes.c_int * result_ndim)(*strides),        # strides
             ctypes.c_int(result_ndim),                     # ndim
             ctypes.c_int(offset),                          # offset
-            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ctypes.c_int(self.data.contents.dtype)         # dtype code
             ))
     
     def __setitem__(self, indices, other):
@@ -386,10 +406,8 @@ class TensorBase:
         Raises:
             RuntimeError: If `other` cannot be broadcast to the shape of the indexed result.
         """
-        if isinstance(other, float):
+        if isinstance(other, (float, int)):
             other = TensorBase(other, device=self.device)
-        elif isinstance(other, int):
-            other = TensorBase(other, dtype="long", device=self.device)
         
         result = self[indices]
         # Broadcast if shapes are different
@@ -445,24 +463,24 @@ class TensorBase:
             if self.numel % -numel != 0:
                 raise RuntimeError(f"Incorrect shape: {shape}")
             missing_dim = self.numel // -numel
-            result_shape = [dim if dim !=-1 else missing_dim for dim in shape]
+            result_shape = tuple(dim if dim !=-1 else missing_dim for dim in shape)
         else:
-            result_shape = list(shape)
+            result_shape = tuple(shape)
 
         # Ensure the tensor is contiguous before reshaping
         result = TensorBase(self) if self.is_contiguous() else TensorBase(_C.contiguous(self.data))
         
         # Update shape and number of dimensions
-        result.shape = tuple(result_shape)
+        result.shape = result_shape
         result.ndim = len(result_shape)
 
         # Compute new strides for the reshaped tensor 
-        strides = []
+        result_strides = []
         stride = 1
         for i in range(result.ndim - 1, -1, -1):
-            strides = [stride] + strides
+            result_strides = [stride] + result_strides
             stride *= result.shape[i]
-        result.strides = tuple(strides)
+        result.strides = tuple(result_strides)
 
         # Update the tensor metadata in the C backend
         _C.update_tensor(
@@ -502,7 +520,7 @@ class TensorBase:
             (ctypes.c_int * result_ndim)(*strides),        # strides
             ctypes.c_int(result_ndim),                     # ndim
             ctypes.c_int(self.data.contents.offset),       # offset
-            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ctypes.c_int(self.data.contents.dtype)         # dtype code
             ))
 
     def broadcast_to(self, shape):
@@ -532,8 +550,6 @@ class TensorBase:
                 strides.append(strides_padded[i])  # Keep the original stride
             else:
                 raise RuntimeError(f"Incorrect shape for broadcast: {shape}")
-    
-        result_ndim = len(shape)
         
         return TensorBase(_C.create_tensor(
             self.data.contents.storage,                    # storage
@@ -541,7 +557,7 @@ class TensorBase:
             (ctypes.c_int * result_ndim)(*strides),        # strides
             ctypes.c_int(result_ndim),                     # ndim
             ctypes.c_int(self.data.contents.offset),       # offset
-            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ctypes.c_int(self.data.contents.dtype)         # dtype code
             ))
 
     def broadcast_to_torch(self, shape):
@@ -565,8 +581,6 @@ class TensorBase:
                     strides = [0] + strides
                 else:
                     strides = [strides_padded[i]] + strides
-            
-        result_ndim = len(shape)
 
         return TensorBase(_C.create_tensor(
             self.data.contents.storage,                    # storage
@@ -574,7 +588,7 @@ class TensorBase:
             (ctypes.c_int * result_ndim)(*strides),        # strides
             ctypes.c_int(result_ndim),                     # ndim
             ctypes.c_int(self.data.contents.offset),       # offset
-            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ctypes.c_int(self.data.contents.dtype)         # dtype code
             ))
     
     @staticmethod
@@ -646,18 +660,19 @@ class TensorBase:
                 numel *= dim
             else:
                 raise RuntimeError(f"Incorrect shape: {shape}")
+        
         dtype = dtype if dtype is not None else "double"
-        ndim = len(shape)
+        result_ndim = len(shape)
        
         return TensorBase(_C.create_tensor(
             _C.create_storage(ctypes.c_int(ctypes.sizeof(dtypes[dtype][1]) * numel), # nbytes
                               ctypes.c_int(-1 if device =="cpu" else 0)              # device type
                              ),                    # storage
-            (ctypes.c_int * ndim)(*shape),         # shape
+            (ctypes.c_int * result_ndim)(*shape),  # shape
             ctypes.POINTER(ctypes.c_int)(),        # strides
-            ctypes.c_int(ndim),                    # ndim
+            ctypes.c_int(result_ndim),             # ndim
             ctypes.c_int(0),                       # offset
-            ctypes.c_int(dtypes[dtype][0]),        # dtype code
+            ctypes.c_int(dtypes[dtype][0])         # dtype code
             ))
 
     @staticmethod
@@ -725,7 +740,12 @@ class TensorBase:
             stop = start
             start = 0
         assert step !=0 and -((stop - start) // -step) >= 0
-        return TensorBase(_C.arange(ctypes.c_int(start), ctypes.c_int(stop), ctypes.c_int(step), ctypes.c_int(-1 if device =="cpu" else 0)))
+        return TensorBase(_C.arange(
+            ctypes.c_int(start), 
+            ctypes.c_int(stop), 
+            ctypes.c_int(step), 
+            ctypes.c_int(-1 if device =="cpu" else 0)
+            ))
     
     def expand_dims(self, axis):
         """
@@ -797,7 +817,7 @@ class TensorBase:
             (ctypes.c_int * self.ndim)(*result_strides),   # strides
             ctypes.c_int(self.ndim),                       # ndim
             ctypes.c_int(self.data.contents.offset),       # offset
-            ctypes.c_int(self.data.contents.dtype),        # dtype code
+            ctypes.c_int(self.data.contents.dtype)         # dtype code
             ))
     
     @property
@@ -821,7 +841,7 @@ class TensorBase:
         """
         if axis is None:
             axis = list(range(self.ndim))
-        if isinstance(axis, int):
+        elif isinstance(axis, int):
             axis = (axis, )
 
         axis = [ax if ax >= 0 else ax + self.ndim for ax in axis]
@@ -846,7 +866,7 @@ class TensorBase:
         """
         if axis is None:
             axis = list(range(self.ndim))
-        if isinstance(axis, int):
+        elif isinstance(axis, int):
             axis = (axis, )
 
         axis = [ax if ax >= 0 else ax + self.ndim for ax in axis]
@@ -892,10 +912,9 @@ class TensorBase:
         Returns:
             TensorBase: A tensor with integer values (1 for True, 0 for False).
         """
-        if isinstance(other, float):
+        if isinstance(other, (float, int)):
             other = TensorBase(other, device=self.device)
-        elif isinstance(other, int):
-            other = TensorBase(other, dtype="long", device=self.device)
+
         # Broadcast if shapes are different
         if self.shape != other.shape:
             broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
@@ -904,8 +923,7 @@ class TensorBase:
             if other.shape != broadcast_shape:
                 other = other.broadcast_to(broadcast_shape)
 
-        res_data = _C.gt(self.data, other.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.gt(self.data, other.data))
 
     def __eq__(self, other):
         """
@@ -917,10 +935,9 @@ class TensorBase:
         Returns:
             TensorBase: A tensor with integer values (1 for True, 0 for False).
         """
-        if isinstance(other, float):
+        if isinstance(other, (float, int)):
             other = TensorBase(other, device=self.device)
-        elif isinstance(other, int):
-            other = TensorBase(other, dtype="long", device=self.device)
+
          # Broadcast if shapes are different
         if self.shape != other.shape:
             broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
@@ -929,8 +946,7 @@ class TensorBase:
             if other.shape != broadcast_shape:
                 other = other.broadcast_to(broadcast_shape)
 
-        res_data = _C.eq(self.data, other.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.eq(self.data, other.data))
 
     def __add__(self, other):
         """
@@ -942,10 +958,9 @@ class TensorBase:
         Returns:
             TensorBase: Result of element-wise addition.
         """
-        if isinstance(other, float):
+        if isinstance(other, (float, int)):
             other = TensorBase(other, device=self.device)
-        elif isinstance(other, int):
-            other = TensorBase(other, dtype="long", device=self.device)
+
          # Broadcast if shapes are different
         if self.shape != other.shape:
             broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
@@ -954,8 +969,7 @@ class TensorBase:
             if other.shape != broadcast_shape:
                 other = other.broadcast_to(broadcast_shape)
 
-        res_data = _C.add(self.data, other.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.add(self.data, other.data))
 
     def __mul__(self, other):
         """
@@ -967,10 +981,9 @@ class TensorBase:
         Returns:
             TensorBase: Result of element-wise multiplication.
         """
-        if isinstance(other, float):
+        if isinstance(other, (float, int)):
             other = TensorBase(other, device=self.device)
-        elif isinstance(other, int):
-            other = TensorBase(other, dtype="long", device=self.device)
+
          # Broadcast if shapes are different
         if self.shape != other.shape:
             broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
@@ -979,8 +992,7 @@ class TensorBase:
             if other.shape != broadcast_shape:
                 other = other.broadcast_to(broadcast_shape)
 
-        res_data = _C.mul(self.data, other.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.mul(self.data, other.data))
 
     def maximum(self, other):
         """
@@ -992,10 +1004,9 @@ class TensorBase:
         Returns:
             TensorBase: Element-wise maximum.
         """
-        if isinstance(other, float):
+        if isinstance(other, (float, int)):
             other = TensorBase(other, device=self.device)
-        elif isinstance(other, int):
-            other = TensorBase(other, dtype="long", device=self.device)
+
          # Broadcast if shapes are different
         if self.shape != other.shape:
             broadcast_shape = TensorBase.broadcast_shapes(self.shape, other.shape)
@@ -1004,8 +1015,7 @@ class TensorBase:
             if other.shape != broadcast_shape:
                 other = other.broadcast_to(broadcast_shape)
 
-        res_data = _C.maximum(self.data, other.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.maximum(self.data, other.data))
 
     def __matmul__(self, other):
         """
@@ -1032,10 +1042,8 @@ class TensorBase:
                 other = other.broadcast_to(broadcast_shape)
         
         # Perform element-wise multiplication and reduction along the last dimension
-        res_data = _C.mul_reduce(self.data, other.data, self.ndim - 1)
         # Remove the last singleton dimension to match the expected output shape
-        result = TensorBase(res_data).squeeze(-1)
-        return result
+        return TensorBase(_C.mul_reduce(self.data, other.data, self.ndim - 1)).squeeze(-1)
     
     def __pow__(self, other):
         """
@@ -1047,8 +1055,7 @@ class TensorBase:
         Returns:
             TensorBase: A new tensor with elements raised to the power of other.
         """
-        res_data = _C.pow_t(self.data, float(other))
-        return TensorBase(res_data)
+        return TensorBase(_C.pow_t(self.data, float(other)))
     
     def add_at(self, idx, other):
         """
@@ -1061,10 +1068,9 @@ class TensorBase:
         Raises:
             RuntimeError: If `other` cannot be broadcast to the shape of `idx`.
         """
-        if isinstance(other, float):
+        if isinstance(other, (float, int)):
             other = TensorBase(other, device=self.device)
-        elif isinstance(other, int):
-            other = TensorBase(other, dtype="long", device=self.device)
+
          # Broadcast if shapes are different
         if idx.shape != other.shape:
             broadcast_shape = TensorBase.broadcast_shapes(idx.shape, other.shape)
@@ -1085,18 +1091,15 @@ class TensorBase:
 
     def exp(self):
         """Computes the element-wise exponential of the tensor."""
-        res_data = _C.exp_t(self.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.exp_t(self.data))
 
     def log(self):
         """Computes the element-wise natural logarithm of the tensor."""
-        res_data = _C.log_t(self.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.log_t(self.data))
 
     def tanh(self):
         """Computes the element-wise hyperbolic tangent of the tensor."""
-        res_data = _C.tanh_t(self.data)
-        return TensorBase(res_data)
+        return TensorBase(_C.tanh_t(self.data))
     
     def contiguous(self):
         """Returns a contiguous tensor in memory. If the tensor is contiguous, returns itself."""
